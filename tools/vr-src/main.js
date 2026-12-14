@@ -175,7 +175,7 @@ let vrActivo = false;
 renderer.xr.addEventListener('sessionstart', () => {
   vrActivo = true; panel.visible = true;
   // Para caminar, el modelo arranca en escala real sobre el piso y el jugador parado frente a él
-  rig.rotation.set(0, 0, 0);
+  rig.rotation.set(0, 0, 0); rig.position.y = 0; alturaBase = null;
   est.escala = 'real'; est.giro = 0; est.ajusteY = 0; colocarMundo(); dibujarPanel();
   // Arranca cerca del borde del sitio, mirando hacia el modelo
   rig.position.set(0, 0, Math.max(0, (est.ladoM || 0) / 2 - 0.5));
@@ -183,7 +183,7 @@ renderer.xr.addEventListener('sessionstart', () => {
 });
 renderer.xr.addEventListener('sessionend', () => {
   vrActivo = false; panel.visible = false;
-  rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
+  rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); alturaBase = null;
   scene.background = new THREE.Color(0x0e0f11);
   est.escala = 'mesa'; est.ajusteY = 0; colocarMundo();
 });
@@ -208,9 +208,18 @@ const VEL_CAMINAR = 1.5; // m/s
 const VEL_GIRO = 1.6; // rad/s
 const muerta = (v) => (Math.abs(v) < 0.15 ? 0 : v);
 let ultimaLectura = 0;
+const ALTURA_OJOS = 1.75; // metros sobre el piso (la malla de la grilla)
+let alturaBase = null; // altura de tus ojos de pie, medida al entrar en VR
 function caminar(dt) {
   const sesion = renderer.xr.getSession();
   if (!sesion) return;
+  // Altura de los ojos según el casco, sin contar el desplazamiento del rig
+  const cam0 = renderer.xr.getCamera();
+  const ojo0 = cam0.cameras && cam0.cameras[0] ? cam0.cameras[0] : cam0;
+  const hReal = ojo0.getWorldPosition(new THREE.Vector3()).y - rig.position.y;
+  if (alturaBase === null) alturaBase = hReal;
+  // Los ojos quedan a 1,75 m; agacharte o saltar la modifica igual, como un personaje
+  rig.position.y = ALTURA_OJOS - alturaBase;
   // Lectura en pantalla: altura de la cabeza respecto del origen del espacio de referencia.
   // Si el origen es el piso, la cabeza marca ~1,6-1,8 m; si es la posición inicial, marca ~0 m.
   const ahora = performance.now();
