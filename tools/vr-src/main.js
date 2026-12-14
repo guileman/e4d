@@ -162,9 +162,9 @@ function dibujarPanel() {
   g.fillStyle = '#c7ccd4'; g.font = '30px sans-serif';
   const lineas = [
     `Escala: ${est.escala === 'mesa' ? 'de mesa' : 'real (1:1)'}  ·  Giro: ${Math.round((est.giro * 180) / Math.PI)}°`,
-    'Stick izq.: caminar · Stick der.: girar y subir/bajar',
-    'Gatillo derecho: girar el modelo 45°',
-    'Gatillo izquierdo: escala mesa / real · Menú: salir',
+    'Stick izq.: caminar · Der.: girar y subir/bajar modelo',
+    'Agarre der. (mantener y soltar): teletransporte',
+    'Gatillo der.: girar modelo · Izq.: escala · Menú: salir',
   ];
   lineas.forEach((t, i) => g.fillText(t, 48, 180 + i * 62));
   ptex.needsUpdate = true;
@@ -193,6 +193,17 @@ for (let i = 0; i < 2; i++) {
   const c = renderer.xr.getController(i);
   c.userData.mano = null;
   c.addEventListener('connected', (e) => { c.userData.mano = e.data.handedness; });
+  // Agarre del mando derecho: mantener para apuntar, soltar para teletransportarse
+  c.addEventListener('squeezestart', () => {
+    if (!vrActivo || c.userData.mano !== 'right') return;
+    TP.ctrl = c;
+  });
+  c.addEventListener('squeezeend', () => {
+    if (TP.ctrl !== c) return;
+    if (TP.destino) teletransportar(TP.destino);
+    TP.ctrl = null; TP.destino = null;
+    TP.linea.visible = false; TP.marca.visible = false;
+  });
   c.addEventListener('selectstart', () => {
     if (!vrActivo) return;
     if (c.userData.mano === 'left') est.escala = est.escala === 'mesa' ? 'real' : 'mesa';
@@ -202,6 +213,54 @@ for (let i = 0; i < 2; i++) {
   rig.add(c); // los mandos siguen al jugador al caminar
 }
 crearPanel();
+
+// ---------- teletransporte ----------
+const TP = { ctrl: null, destino: null, linea: null, marca: null };
+{
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 3), 3));
+  geo.setDrawRange(0, 0);
+  TP.linea = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xe3a85c }));
+  TP.linea.visible = false; TP.linea.frustumCulled = false; scene.add(TP.linea);
+  TP.marca = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 40), new THREE.MeshBasicMaterial({ color: 0xe3a85c, side: THREE.DoubleSide }));
+  TP.marca.rotation.x = -Math.PI / 2; TP.marca.visible = false; scene.add(TP.marca);
+}
+const ojoActual = () => { const c = renderer.xr.getCamera(); return c.cameras && c.cameras[0] ? c.cameras[0] : c; };
+// Arco balístico desde el mando hasta el piso (y = 0)
+function apuntarTeletransporte() {
+  if (!TP.ctrl) return;
+  const p = TP.ctrl.getWorldPosition(new THREE.Vector3());
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(TP.ctrl.getWorldQuaternion(new THREE.Quaternion()));
+  const v = dir.multiplyScalar(7);
+  const pts = []; let destino = null;
+  for (let i = 0; i < 60; i++) {
+    pts.push(p.clone());
+    const h = 0.05;
+    const pn = p.clone().addScaledVector(v, h);
+    v.y -= 9.8 * h;
+    if (pn.y <= 0) {
+      const t = p.y / (p.y - pn.y);
+      destino = p.clone().lerp(pn, t); destino.y = 0;
+      pts.push(destino);
+      break;
+    }
+    p.copy(pn);
+  }
+  const attr = TP.linea.geometry.attributes.position;
+  pts.forEach((q, i) => attr.setXYZ(i, q.x, q.y, q.z));
+  TP.linea.geometry.setDrawRange(0, pts.length);
+  attr.needsUpdate = true;
+  TP.linea.visible = true;
+  TP.destino = destino;
+  TP.marca.visible = !!destino;
+  if (destino) TP.marca.position.set(destino.x, 0.01, destino.z);
+}
+// Lleva los ojos al punto marcado (la cabeza queda encima del destino)
+function teletransportar(d) {
+  const h = ojoActual().getWorldPosition(new THREE.Vector3()).sub(rig.position);
+  rig.position.x = d.x - h.x;
+  rig.position.z = d.z - h.z;
+}
 
 // ---------- caminar con el joystick ----------
 const VEL_CAMINAR = 1.5; // m/s
@@ -220,6 +279,7 @@ function caminar(dt) {
   if (alturaBase === null) alturaBase = hReal;
   // Los ojos quedan a 1,75 m; agacharte o saltar la modifica igual, como un personaje
   rig.position.y = ALTURA_OJOS - alturaBase;
+  apuntarTeletransporte();
   // Lectura en pantalla: altura de la cabeza respecto del origen del espacio de referencia.
   // Si el origen es el piso, la cabeza marca ~1,6-1,8 m; si es la posición inicial, marca ~0 m.
   const ahora = performance.now();
