@@ -22,6 +22,11 @@ scene.background = new THREE.Color(0x0e0f11);
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 3000);
 camera.position.set(0, 1.4, 2.5);
+// Rig del jugador: al caminar se mueve el rig, y la cámara (la cabeza) va adentro.
+// La altura de los ojos la da el seguimiento del casco con el espacio 'local-floor' (piso = 0 m).
+const rig = new THREE.Group();
+scene.add(rig);
+rig.add(camera);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x333340, 1.1));
@@ -136,9 +141,9 @@ function dibujarPanel() {
   g.fillStyle = '#c7ccd4'; g.font = '30px sans-serif';
   const lineas = [
     `Escala: ${est.escala === 'mesa' ? 'de mesa' : 'real (1:1)'}  ·  Giro: ${Math.round((est.giro * 180) / Math.PI)}°`,
-    'Gatillo derecho: girar 45°',
-    'Gatillo izquierdo: cambiar escala mesa / real',
-    'Mantené el botón de menú para salir de VR',
+    'Stick izquierdo: caminar · Stick derecho: girar',
+    'Gatillo derecho: girar el modelo 45°',
+    'Gatillo izquierdo: escala mesa / real · Menú: salir',
   ];
   lineas.forEach((t, i) => g.fillText(t, 48, 180 + i * 62));
   ptex.needsUpdate = true;
@@ -148,12 +153,15 @@ function dibujarPanel() {
 let vrActivo = false;
 renderer.xr.addEventListener('sessionstart', () => {
   vrActivo = true; panel.visible = true;
-  est.escala = 'mesa'; est.giro = 0; colocarMundo(); dibujarPanel();
+  // Para caminar, el modelo arranca en escala real sobre el piso y el jugador parado frente a él
+  rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
+  est.escala = 'real'; est.giro = 0; colocarMundo(); dibujarPanel();
   scene.background = null; // se ve el entorno real
   suelo.visible = false;
 });
 renderer.xr.addEventListener('sessionend', () => {
   vrActivo = false; panel.visible = false;
+  rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
   scene.background = new THREE.Color(0x0e0f11); suelo.visible = true;
   est.escala = 'mesa'; colocarMundo();
 });
@@ -169,9 +177,41 @@ for (let i = 0; i < 2; i++) {
     else est.giro += Math.PI / 4;
     colocarMundo(); dibujarPanel();
   });
-  scene.add(c);
+  rig.add(c); // los mandos siguen al jugador al caminar
 }
 crearPanel();
+
+// ---------- caminar con el joystick ----------
+const VEL_CAMINAR = 1.5; // m/s
+const VEL_GIRO = 1.6; // rad/s
+const muerta = (v) => (Math.abs(v) < 0.15 ? 0 : v);
+function caminar(dt) {
+  const sesion = renderer.xr.getSession();
+  if (!sesion) return;
+  let ix = 0, iy = 0, gx = 0;
+  for (const src of sesion.inputSources) {
+    if (!src.gamepad) continue;
+    const a = src.gamepad.axes;
+    // xr-standard: joystick en axes[2] y axes[3]; si solo hay 2 ejes, usa axes[0] y axes[1]
+    const x = muerta(a.length >= 4 ? a[2] : a[0]);
+    const y = muerta(a.length >= 4 ? a[3] : a[1]);
+    if (src.handedness === 'left') { ix = x; iy = y; }
+    else if (src.handedness === 'right') { gx = x; }
+  }
+  // Giro suave con el joystick derecho (alrededor del piso, en el eje vertical)
+  if (gx) rig.rotation.y -= gx * VEL_GIRO * dt;
+  // Caminar en el plano del piso hacia donde mira el casco; la altura no cambia
+  if (ix || iy) {
+    const mirada = new THREE.Vector3();
+    renderer.xr.getCamera().getWorldDirection(mirada);
+    mirada.y = 0;
+    if (mirada.lengthSq() < 1e-6) return;
+    mirada.normalize();
+    const derecha = new THREE.Vector3(-mirada.z, 0, mirada.x);
+    rig.position.addScaledVector(mirada, -iy * VEL_CAMINAR * dt);
+    rig.position.addScaledVector(derecha, ix * VEL_CAMINAR * dt);
+  }
+}
 
 async function soporteVR() {
   if (!navigator.xr) return false;
@@ -195,8 +235,12 @@ soporteVR().then((ok) => {
 });
 
 // ---------- bucle ----------
-renderer.setAnimationLoop(() => {
-  if (!renderer.xr.isPresenting) controls.update();
+let ultimo = 0;
+renderer.setAnimationLoop((t) => {
+  const dt = ultimo ? Math.min((t - ultimo) / 1000, 0.1) : 0;
+  ultimo = t;
+  if (renderer.xr.isPresenting) caminar(dt);
+  else controls.update();
   renderer.render(scene, camera);
 });
 
