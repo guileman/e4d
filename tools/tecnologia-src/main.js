@@ -14,6 +14,8 @@ const reduceMov = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.localClippingEnabled = true;
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 root.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
@@ -26,6 +28,8 @@ controls.enablePan = false;
 const luz = new THREE.DirectionalLight(0xffffff, 1.2);
 luz.position.set(2, 3, 2);
 scene.add(luz);
+const mundo = new THREE.Group(); // todo lo del dron cuelga de acá (en VR se mueve frente al visor)
+scene.add(mundo);
 
 function ajustar() {
   const w = root.clientWidth, h = root.clientHeight;
@@ -78,7 +82,7 @@ function cargarModelo() {
     clearTimeout(tmo);
     modelo = gltf.scene;
     modelo.rotation.y = Math.PI; // el frente del CAD (-Z) queda hacia el visor
-    scene.add(modelo);
+    mundo.add(modelo);
     modelo.updateMatrixWorld(true);
     const caja = new THREE.Box3().setFromObject(modelo);
     sueloY = caja.min.y;
@@ -168,6 +172,7 @@ function aplicarFoco(reglas) {
 // ---------- cámara ----------
 let viaje = null;
 function camaraA(vista, objetivo, instantanea = false) {
+  if (renderer.xr.isPresenting) return;
   const destinoT = objetivo.clone();
   const dir = new THREE.Vector3(...vista.dir).normalize();
   const destinoP = destinoT.clone().add(dir.multiplyScalar(tamano * vista.dist));
@@ -303,9 +308,9 @@ function crearEtiquetas() {
 function mostrarEtiquetas() { etiquetasEl.forEach((x) => { x.el.hidden = !estado.etiquetas; }); }
 
 // Flujo de aire: partículas bajo cada hélice
-let flujoGrupo = new THREE.Group();
+const flujoGrupo = new THREE.Group();
 flujoGrupo.visible = false;
-scene.add(flujoGrupo);
+mundo.add(flujoGrupo);
 const flujoPart = [];
 function crearFlujo() {
   const rotores = piezas.filter((p) => coincide(p.nombre, ['h[ée]lice', 'prop']));
@@ -368,9 +373,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 // ---------- bucle ----------
 const reloj = new THREE.Clock();
 function frame() {
+  if (renderer.xr.isPresenting) { if (!vrActivo) entrarVR(); } else if (vrActivo) salirVR();
   const dt = Math.min(reloj.getDelta(), 0.05) * (estado.lenta ? 0.25 : 1);
-  controls.update();
-  if (viaje) {
+  if (!renderer.xr.isPresenting) controls.update();
+  if (viaje && !renderer.xr.isPresenting) {
     viaje.t = Math.min(1, viaje.t + dt * 0.9);
     const k = viaje.t < 0.5 ? 2 * viaje.t * viaje.t : 1 - Math.pow(-2 * viaje.t + 2, 2) / 2;
     camera.position.lerpVectors(viaje.p0, viaje.p1, k);
@@ -406,14 +412,13 @@ function frame() {
   });
   renderer.render(scene, camera);
   animarRTK(reloj.elapsedTime);
-  requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+renderer.setAnimationLoop(frame);
 
 
 // ---------- modo RTK: base, celular, ondas de radio y cables ----------
 const RTK = { grupo: new THREE.Group(), enlaces: {}, pts: {}, activos: new Set() };
-scene.add(RTK.grupo);
+mundo.add(RTK.grupo);
 RTK.grupo.visible = false;
 
 function puntoRTK(k) {
@@ -513,6 +518,105 @@ function animarRTK(t) {
   });
   if (RTK.pinFoto) RTK.pinFoto.scale.setScalar(1 + 0.15 * Math.sin(t * 3));
 }
+
+
+// ---------- VR (WebXR: Meta Quest, PC con gafas) ----------
+let vrActivo = false;
+let panelVR = null, panelCtx = null, panelTex = null;
+const POS_VR = new THREE.Vector3(0, 1.25, -1.5);   // dron a la altura de los ojos, 1,5 m al frente
+
+function crearPanelVR() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 560;
+  panelCtx = c.getContext('2d');
+  panelTex = new THREE.CanvasTexture(c);
+  panelTex.colorSpace = THREE.SRGBColorSpace;
+  panelVR = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.49), new THREE.MeshBasicMaterial({ map: panelTex, transparent: true, depthWrite: false }));
+  panelVR.position.set(0.85, 1.3, -1.2);
+  panelVR.rotation.y = -0.45;
+  panelVR.visible = false;
+  scene.add(panelVR);
+}
+function dibujarPanelVR(p) {
+  const g = panelCtx; if (!g) return;
+  g.clearRect(0, 0, 1024, 560);
+  g.fillStyle = 'rgba(14,15,17,0.92)'; g.beginPath(); g.roundRect(6, 6, 1012, 548, 36); g.fill();
+  g.strokeStyle = 'rgba(227,168,92,0.6)'; g.lineWidth = 4; g.stroke();
+  g.fillStyle = '#e3a85c'; g.font = '600 30px sans-serif'; g.textBaseline = 'top';
+  g.fillText(p.kicker.toUpperCase(), 48, 40);
+  g.fillStyle = '#f2f4f7'; g.font = '700 52px sans-serif';
+  g.fillText(p.titulo, 48, 92);
+  g.fillStyle = '#c7ccd4'; g.font = '34px sans-serif';
+  const texto = p.cuerpo.replace(/<[^>]+>/g, '');
+  const palabras = texto.split(' '); let linea = '', y = 180;
+  palabras.forEach((w) => {
+    const prueba = linea ? linea + ' ' + w : w;
+    if (g.measureText(prueba).width > 920) { g.fillText(linea, 48, y); linea = w; y += 46; }
+    else linea = prueba;
+  });
+  if (linea) g.fillText(linea, 48, y);
+  g.fillStyle = '#8a929c'; g.font = '26px sans-serif';
+  g.fillText(`Paso ${estado.paso + 1} / ${PASOS.length} · gatillo derecho: siguiente · izquierdo: anterior`, 48, 500);
+  panelTex.needsUpdate = true;
+}
+
+function entrarVR() {
+  vrActivo = true;
+  mundo.position.copy(POS_VR).sub(centro);
+  panelVR.visible = true;
+  dibujarPanelVR(PASOS[estado.paso]);
+  if (viaje) { viaje = null; }
+}
+function salirVR() {
+  vrActivo = false;
+  mundo.position.set(0, 0, 0);
+  panelVR.visible = false;
+  camaraA(PASOS[estado.paso].camara, centro, true);
+}
+
+// Controles: gatillo derecho avanza, izquierdo retrocede
+const ctrlDatos = [];
+for (let i = 0; i < 2; i++) {
+  const c = renderer.xr.getController(i);
+  c.addEventListener('connected', (e) => { c.userData.mano = e.data.handedness; });
+  c.addEventListener('selectstart', () => {
+    if (!vrActivo) return;
+    if (c.userData.mano === 'left') mostrarPaso(estado.paso - 1, false);
+    else mostrarPaso(estado.paso + 1, false);
+    dibujarPanelVR(PASOS[estado.paso]);
+  });
+  scene.add(c);
+}
+crearPanelVR();
+
+async function soporteVR() {
+  if (!navigator.xr) return false;
+  try { return await navigator.xr.isSessionSupported('immersive-vr'); } catch (e) { return false; }
+}
+async function iniciarVR() {
+  try {
+    const sesion = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    renderer.xr.setSession(sesion);
+    vrBtn.textContent = 'Salir de VR';
+    sesion.addEventListener('end', () => { vrBtn.textContent = 'Ver en VR'; });
+  } catch (e) {
+    vrBtn.textContent = 'VR no disponible';
+    console.error(e);
+  }
+}
+let vrBtn = null;
+soporteVR().then((ok) => {
+  if (!ok) return;
+  vrBtn = document.createElement('button');
+  vrBtn.type = 'button';
+  vrBtn.className = 'tec-vr';
+  vrBtn.textContent = 'Ver en VR';
+  vrBtn.title = 'Ver en gafas VR (Meta Quest)';
+  vrBtn.addEventListener('click', () => {
+    const sesion = renderer.xr.getSession();
+    if (sesion) sesion.end(); else iniciarVR();
+  });
+  root.appendChild(vrBtn);
+});
 
 // ---------- arranque ----------
 $('#carga-reintento').addEventListener('click', () => { $('#carga-reintento').hidden = true; cargarModelo(); });
