@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="../">
+  <title>Modelo 3D en VR · e4d</title>
+  <meta name="description" content="Ver el modelo de fotogrametría en gafas VR (Meta Quest) o en pantalla.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/svg+xml" href="assets/brand/e4d-icono.svg">
+  <meta name="theme-color" content="#0e0f11">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/styles.css?v=44">
+  <style>
+    .vr-page { padding-top: 22px; padding-bottom: 36px; }
+    .vr-page h1 { margin: 4px 0 8px; font-size: clamp(26px, 4.5vw, 38px); }
+    .vr-sub { color: var(--muted); margin: 0 0 16px; max-width: 64ch; }
+    .vr-frame { position: relative; height: min(76vh, 820px); min-height: 460px; border: 1px solid var(--line, #26312b); border-radius: 18px; overflow: hidden; background: #0e0f11; }
+    .vr-canvas { position: absolute; inset: 0; }
+    .vr-canvas canvas { display: block; touch-action: none; }
+    .vr-bar { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font: 13px var(--mono, monospace); color: #cfd6e0; background: rgba(14,15,17,.82); border-radius: 12px; padding: 9px 12px; pointer-events: none; }
+    .vr-btn { position: absolute; top: 12px; right: 12px; z-index: 3; font: 600 13px var(--mono, monospace); color: #151515; background: var(--accent, #e3a85c); border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+    .vr-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .vr-ayuda { margin-top: 18px; color: var(--muted); font-size: 15px; max-width: 70ch; }
+    .vr-ayuda li { margin: 0 0 6px; }
+    .vr-volver { margin: 0 0 12px; font-size: 14px; }
+    .vr-volver a { color: var(--muted); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./" aria-label="e4d · inicio"><img class="brand-logo" src="assets/brand/e4d-header.svg" alt="e4d" width="80" height="34"></a>
+      <nav class="nav">
+        <a href="./#galeria">Casos</a>
+        <a href="./#desarrollos">Desarrollos</a>
+        <a href="./#equipos">Equipos</a>
+        <a href="./#contacto">Contacto</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap vr-page">
+    <p class="vr-volver"><a id="vr-volver" href="./">← Volver al caso</a></p>
+    <div class="eyebrow">Fotogrametría · VR</div>
+    <h1 id="vr-titulo">Modelo 3D</h1>
+    <p class="vr-sub">Mirá el modelo sobre una mesa, en tu espacio, con gafas VR (Meta Quest 2) o en la pantalla.</p>
+
+    <div class="vr-frame">
+      <div id="vr-vis" class="vr-canvas"></div>
+      <div class="vr-bar"><span id="vr-estado">Cargando…</span></div>
+    </div>
+
+    <ul class="vr-ayuda">
+      <li><b>En la Quest 2:</b> abrí esta página en el navegador de la Quest y tocá <b>Ver en VR</b>.</li>
+      <li><b>Mandos:</b> gatillo derecho gira el modelo 45°; gatillo izquierdo alterna escala de mesa y escala real (1:1).</li>
+      <li><b>En pantalla:</b> arrastrá para girar y rueda para acercar.</li>
+    </ul>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>© <span id="year"></span> Guillermo Díaz · e4d</span>
+      <span class="mono" style="font-size:12px">Rosario · Santa Fe</span>
+    </div>
+  </footer>
+
+  <script src="assets/vr/visor.js?v=44"></script>
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+    (function () {
+      var m = new URLSearchParams(location.search).get('m');
+      if (m) document.getElementById('vr-volver').href = 'casos/' + encodeURIComponent(m) + '/';
+    })();
+  </script>
+</body>
+</html>

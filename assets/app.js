@@ -644,6 +644,7 @@ async function initProyecto() {
         ${m.equipo ? `<p class="pj-equipo">Realizado con ${equipoLink(m)}</p>` : ''}
         <div class="hero-actions">
           ${m.archivo ? `<a class="btn" href="viewer.html?m=${enc}">Ver en 3D</a>` : ''}
+          ${m.archivo ? `<a class="btn ghost" href="vr/?m=${enc}">Ver en VR</a>` : ''}
           ${m.ortofoto ? `<a class="btn ghost" href="mapa.html?m=${enc}">Medir sobre la foto aérea</a>` : ''}
         </div>
       </div>
