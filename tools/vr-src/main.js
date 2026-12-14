@@ -55,8 +55,8 @@ const est = { escala: 'mesa', giro: 0, modelo: null, tamano: 1, ajusteY: 0 };
 const MESA_Y = 0.9; // altura de la mesa en VR
 const MESA_DIST = -1.1; // distancia a la mesa frente al visor
 const TAM_MESA = 1.0; // ancho máximo del modelo sobre la mesa (metros)
-// Las unidades del GLB son centímetros (el escombro mide ~144 unidades de largo)
-const UNIDAD_A_METROS = 0.01;
+// Las unidades del GLB son metros: vienen georreferenciadas (ortofotos de 126 m y 7,35 ha)
+const UNIDAD_A_METROS = 1;
 
 // ---------- datos ----------
 let info = null;
@@ -92,8 +92,24 @@ function colocarMundo() {
   const f = est.escala === 'mesa' ? TAM_MESA / lado : UNIDAD_A_METROS;
   mundo.scale.setScalar(f);
   // Centrado en X/Z; la base queda sobre la mesa (o sobre el piso en escala real)
+  // Piso del terreno: percentil 1 de las alturas de los vértices. El mínimo absoluto
+  // suele ser un faldón o ruido que queda muy por debajo del terreno real.
+  const alturas = [];
+  est.modelo.traverse((o) => {
+    if (!o.isMesh || !o.geometry.attributes.position) return;
+    const p = o.geometry.attributes.position;
+    const paso = Math.max(1, Math.floor(p.count / 4000));
+    const v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i += paso) alturas.push(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).y);
+  });
+  alturas.sort((a, b) => a - b);
+  const piso = alturas.length ? alturas[Math.floor(0.01 * (alturas.length - 1))] : caja.min.y;
   const base = (est.escala === 'mesa' ? MESA_Y : 0) + est.ajusteY;
-  mundo.position.set(-c.x * f, base - caja.min.y * f, -c.z * f + (est.escala === 'mesa' ? MESA_DIST : -2.5));
+  mundo.position.set(-c.x * f, base - piso * f, -c.z * f + (est.escala === 'mesa' ? MESA_DIST : -2.5));
+  est.ladoM = lado * f;
+  // Piso y grilla a la escala del sitio en escala real
+  const k = est.escala === 'real' ? Math.max(4, lado * f * 0.8) : 4;
+  suelo.scale.setScalar(k / 4); grilla.scale.setScalar(k / 4);
   // Vista de escritorio: encuadrar
   const alto = t.y * f;
   controls.target.set(0, MESA_Y + alto / 2, MESA_DIST);
@@ -159,8 +175,10 @@ let vrActivo = false;
 renderer.xr.addEventListener('sessionstart', () => {
   vrActivo = true; panel.visible = true;
   // Para caminar, el modelo arranca en escala real sobre el piso y el jugador parado frente a él
-  rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
+  rig.rotation.set(0, 0, 0);
   est.escala = 'real'; est.giro = 0; est.ajusteY = 0; colocarMundo(); dibujarPanel();
+  // Arranca cerca del borde del sitio, mirando hacia el modelo
+  rig.position.set(0, 0, Math.max(0, (est.ladoM || 0) / 2 - 0.5));
   scene.background = null; // se ve el entorno real
 });
 renderer.xr.addEventListener('sessionend', () => {
@@ -224,7 +242,10 @@ function caminar(dt) {
   // Caminar en el plano del piso hacia donde mira el casco; la altura no cambia
   if (ix || iy) {
     const mirada = new THREE.Vector3();
-    renderer.xr.getCamera().getWorldDirection(mirada);
+    // Ojo izquierdo de la cámara XR: su orientación siempre está actualizada con el casco
+    const cam = renderer.xr.getCamera();
+    const ojo = cam.cameras && cam.cameras[0] ? cam.cameras[0] : cam;
+    ojo.getWorldDirection(mirada);
     mirada.y = 0;
     if (mirada.lengthSq() < 1e-6) return;
     mirada.normalize();
