@@ -187,9 +187,18 @@ crearPanel();
 const VEL_CAMINAR = 1.5; // m/s
 const VEL_GIRO = 1.6; // rad/s
 const muerta = (v) => (Math.abs(v) < 0.15 ? 0 : v);
+let ultimaLectura = 0;
 function caminar(dt) {
   const sesion = renderer.xr.getSession();
   if (!sesion) return;
+  // Lectura en pantalla: altura de la cabeza respecto del origen del espacio de referencia.
+  // Si el origen es el piso, la cabeza marca ~1,6-1,8 m; si es la posición inicial, marca ~0 m.
+  const ahora = performance.now();
+  if (ahora - ultimaLectura > 500) {
+    ultimaLectura = ahora;
+    const y = renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()).y;
+    estadoEl.textContent = `Ojos a ${y.toFixed(2)} m · ajuste modelo ${est.ajusteY.toFixed(2)} m`;
+  }
   let ix = 0, iy = 0, gx = 0, gy = 0;
   for (const src of sesion.inputSources) {
     if (!src.gamepad) continue;
