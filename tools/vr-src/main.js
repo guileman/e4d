@@ -44,11 +44,14 @@ new ResizeObserver(ajustar).observe(root); ajustar();
 // Grupo del modelo: en VR se coloca sobre una mesa frente al visor
 const mundo = new THREE.Group();
 scene.add(mundo);
-const suelo = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshStandardMaterial({ color: 0x1b1f24, roughness: 1 }));
+const suelo = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshStandardMaterial({ color: 0x1b1f24, roughness: 1, transparent: true, opacity: 0.7 }));
 suelo.rotation.x = -Math.PI / 2; suelo.position.y = -0.001; scene.add(suelo);
+// Grilla de piso: en VR da la referencia visual para caminar y ver dónde apoya el modelo
+const grilla = new THREE.GridHelper(8, 16, 0x6b7c8f, 0x3a4450);
+grilla.material.transparent = true; grilla.material.opacity = 0.45; grilla.position.y = 0.003; scene.add(grilla);
 
 // Estado
-const est = { escala: 'mesa', giro: 0, modelo: null, tamano: 1 };
+const est = { escala: 'mesa', giro: 0, modelo: null, tamano: 1, ajusteY: 0 };
 const MESA_Y = 0.9; // altura de la mesa en VR
 const MESA_DIST = -1.1; // distancia a la mesa frente al visor
 const TAM_MESA = 1.0; // ancho máximo del modelo sobre la mesa (metros)
@@ -87,7 +90,7 @@ function colocarMundo() {
   const f = est.escala === 'mesa' ? TAM_MESA / lado : 1;
   mundo.scale.setScalar(f);
   // Centrado en X/Z; la base queda sobre la mesa (o sobre el piso en escala real)
-  const base = est.escala === 'mesa' ? MESA_Y : 0;
+  const base = (est.escala === 'mesa' ? MESA_Y : 0) + est.ajusteY;
   mundo.position.set(-c.x * f, base - caja.min.y * f, -c.z * f + (est.escala === 'mesa' ? MESA_DIST : -2.5));
   // Vista de escritorio: encuadrar
   const alto = t.y * f;
@@ -141,7 +144,7 @@ function dibujarPanel() {
   g.fillStyle = '#c7ccd4'; g.font = '30px sans-serif';
   const lineas = [
     `Escala: ${est.escala === 'mesa' ? 'de mesa' : 'real (1:1)'}  ·  Giro: ${Math.round((est.giro * 180) / Math.PI)}°`,
-    'Stick izquierdo: caminar · Stick derecho: girar',
+    'Stick izq.: caminar · Stick der.: girar y subir/bajar',
     'Gatillo derecho: girar el modelo 45°',
     'Gatillo izquierdo: escala mesa / real · Menú: salir',
   ];
@@ -155,15 +158,14 @@ renderer.xr.addEventListener('sessionstart', () => {
   vrActivo = true; panel.visible = true;
   // Para caminar, el modelo arranca en escala real sobre el piso y el jugador parado frente a él
   rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
-  est.escala = 'real'; est.giro = 0; colocarMundo(); dibujarPanel();
+  est.escala = 'real'; est.giro = 0; est.ajusteY = 0; colocarMundo(); dibujarPanel();
   scene.background = null; // se ve el entorno real
-  suelo.visible = false;
 });
 renderer.xr.addEventListener('sessionend', () => {
   vrActivo = false; panel.visible = false;
   rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
-  scene.background = new THREE.Color(0x0e0f11); suelo.visible = true;
-  est.escala = 'mesa'; colocarMundo();
+  scene.background = new THREE.Color(0x0e0f11);
+  est.escala = 'mesa'; est.ajusteY = 0; colocarMundo();
 });
 
 // Controles de los mandos
@@ -188,17 +190,25 @@ const muerta = (v) => (Math.abs(v) < 0.15 ? 0 : v);
 function caminar(dt) {
   const sesion = renderer.xr.getSession();
   if (!sesion) return;
-  let ix = 0, iy = 0, gx = 0;
+  let ix = 0, iy = 0, gx = 0, gy = 0;
   for (const src of sesion.inputSources) {
     if (!src.gamepad) continue;
+    // Joystick: en xr-standard suele ser axes[2..3]; según el navegador puede ser axes[0..1].
+    // Tomo el par con más movimiento.
     const a = src.gamepad.axes;
-    // xr-standard: joystick en axes[2] y axes[3]; si solo hay 2 ejes, usa axes[0] y axes[1]
-    const x = muerta(a.length >= 4 ? a[2] : a[0]);
-    const y = muerta(a.length >= 4 ? a[3] : a[1]);
+    const pares = a.length >= 4 ? [[a[2], a[3]], [a[0], a[1]]] : [[a[0], a[1]]];
+    const p = pares.reduce((m, q) => (Math.hypot(q[0], q[1]) > Math.hypot(m[0], m[1]) ? q : m));
+    const x = muerta(p[0]), y = muerta(p[1]);
     if (src.handedness === 'left') { ix = x; iy = y; }
-    else if (src.handedness === 'right') { gx = x; }
+    else if (src.handedness === 'right') { gx = x; gy = y; }
   }
-  // Giro suave con el joystick derecho (alrededor del piso, en el eje vertical)
+  // Stick derecho arriba/abajo: sube o baja el modelo en escala real (para ajustarlo al piso)
+  if (gy && est.escala === 'real') {
+    const previo = est.ajusteY;
+    est.ajusteY = Math.max(-1, Math.min(1, est.ajusteY - gy * 0.4 * dt));
+    mundo.position.y += est.ajusteY - previo;
+  }
+  // Giro suave con el stick derecho (horizontal)
   if (gx) rig.rotation.y -= gx * VEL_GIRO * dt;
   // Caminar en el plano del piso hacia donde mira el casco; la altura no cambia
   if (ix || iy) {
@@ -245,6 +255,7 @@ renderer.setAnimationLoop((t) => {
 });
 
 // ---------- arranque ----------
+window.__vr = { THREE, mundo, est, rig }; // para depurar desde la consola
 cargarInfo().then(() => {
   if (!info) { estadoEl.textContent = 'Falta el parámetro ?m=… con el id del modelo.'; return; }
   cargarModelo();
