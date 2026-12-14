@@ -218,7 +218,7 @@ crearPanel();
 const TP = { ctrl: null, destino: null, linea: null, marca: null };
 {
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 3), 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(162 * 3), 3));
   geo.setDrawRange(0, 0);
   TP.linea = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xe3a85c }));
   TP.linea.visible = false; TP.linea.frustumCulled = false; scene.add(TP.linea);
@@ -226,14 +226,18 @@ const TP = { ctrl: null, destino: null, linea: null, marca: null };
   TP.marca.rotation.x = -Math.PI / 2; TP.marca.visible = false; scene.add(TP.marca);
 }
 const ojoActual = () => { const c = renderer.xr.getCamera(); return c.cameras && c.cameras[0] ? c.cameras[0] : c; };
+// Pose de la cabeza leída de matrixWorld: incluye el rig. getWorldPosition/getWorldDirection
+// recalculan la matriz sin el rig y dan valores incorrectos.
+const posOjo = () => new THREE.Vector3().setFromMatrixPosition(ojoActual().matrixWorld);
+const dirOjo = () => new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion().setFromRotationMatrix(ojoActual().matrixWorld));
 // Arco balístico desde el mando hasta el piso (y = 0)
 function apuntarTeletransporte() {
   if (!TP.ctrl) return;
   const p = TP.ctrl.getWorldPosition(new THREE.Vector3());
   const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(TP.ctrl.getWorldQuaternion(new THREE.Quaternion()));
-  const v = dir.multiplyScalar(7);
+  const v = dir.multiplyScalar(13);
   const pts = []; let destino = null;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 160; i++) {
     pts.push(p.clone());
     const h = 0.05;
     const pn = p.clone().addScaledVector(v, h);
@@ -257,7 +261,7 @@ function apuntarTeletransporte() {
 }
 // Lleva los ojos al punto marcado (la cabeza queda encima del destino)
 function teletransportar(d) {
-  const h = ojoActual().getWorldPosition(new THREE.Vector3()).sub(rig.position);
+  const h = posOjo().sub(rig.position);
   rig.position.x = d.x - h.x;
   rig.position.z = d.z - h.z;
 }
@@ -273,9 +277,7 @@ function caminar(dt) {
   const sesion = renderer.xr.getSession();
   if (!sesion) return;
   // Altura de los ojos según el casco, sin contar el desplazamiento del rig
-  const cam0 = renderer.xr.getCamera();
-  const ojo0 = cam0.cameras && cam0.cameras[0] ? cam0.cameras[0] : cam0;
-  const hReal = ojo0.getWorldPosition(new THREE.Vector3()).y - rig.position.y;
+  const hReal = posOjo().y - rig.position.y;
   if (alturaBase === null) alturaBase = hReal;
   // Los ojos quedan a 1,75 m; agacharte o saltar la modifica igual, como un personaje
   rig.position.y = ALTURA_OJOS - alturaBase;
@@ -285,7 +287,7 @@ function caminar(dt) {
   const ahora = performance.now();
   if (ahora - ultimaLectura > 500) {
     ultimaLectura = ahora;
-    const y = renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()).y;
+    const y = posOjo().y;
     estadoEl.textContent = `Ojos a ${y.toFixed(2)} m · ajuste modelo ${est.ajusteY.toFixed(2)} m`;
   }
   let ix = 0, iy = 0, gx = 0, gy = 0;
@@ -311,10 +313,7 @@ function caminar(dt) {
   // Caminar en el plano del piso hacia donde mira el casco; la altura no cambia
   if (ix || iy) {
     const mirada = new THREE.Vector3();
-    // Ojo izquierdo de la cámara XR: su orientación siempre está actualizada con el casco
-    const cam = renderer.xr.getCamera();
-    const ojo = cam.cameras && cam.cameras[0] ? cam.cameras[0] : cam;
-    ojo.getWorldDirection(mirada);
+    mirada.copy(dirOjo());
     mirada.y = 0;
     if (mirada.lengthSq() < 1e-6) return;
     mirada.normalize();
