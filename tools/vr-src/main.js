@@ -55,6 +55,8 @@ const est = { escala: 'mesa', giro: 0, modelo: null, tamano: 1, ajusteY: 0 };
 const MESA_Y = 0.9; // altura de la mesa en VR
 const MESA_DIST = -1.1; // distancia a la mesa frente al visor
 const TAM_MESA = 1.0; // ancho máximo del modelo sobre la mesa (metros)
+// Las unidades del GLB son centímetros (el escombro mide ~144 unidades de largo)
+const UNIDAD_A_METROS = 0.01;
 
 // ---------- datos ----------
 let info = null;
@@ -87,7 +89,7 @@ function colocarMundo() {
   const t = caja.getSize(new THREE.Vector3());
   const lado = Math.max(t.x, t.z) || 1;
   // Escala de mesa: el modelo cabe en TAM_MESA. Escala real: 1 unidad = 1 m.
-  const f = est.escala === 'mesa' ? TAM_MESA / lado : 1;
+  const f = est.escala === 'mesa' ? TAM_MESA / lado : UNIDAD_A_METROS;
   mundo.scale.setScalar(f);
   // Centrado en X/Z; la base queda sobre la mesa (o sobre el piso en escala real)
   const base = (est.escala === 'mesa' ? MESA_Y : 0) + est.ajusteY;
@@ -105,8 +107,8 @@ function cargarModelo() {
   estadoEl.textContent = 'Cargando modelo…';
   loader.load('../' + archivo, (g) => {
     est.modelo = g.scene;
-    // Orientación del visor del sitio (Z arriba → Y arriba)
-    if (info && info.orientacion && /-90deg/.test(info.orientacion)) g.scene.rotation.y = -Math.PI / 2;
+    // Los modelos de fotogrametría tienen Z como vertical (medido): Z arriba → Y arriba
+    g.scene.rotation.x = -Math.PI / 2;
     const wrap = new THREE.Group(); wrap.add(g.scene); mundo.add(wrap);
     est.modelo = wrap;
     colocarMundo();
@@ -264,7 +266,7 @@ renderer.setAnimationLoop((t) => {
 });
 
 // ---------- arranque ----------
-window.__vr = { THREE, mundo, est, rig }; // para depurar desde la consola
+window.__vr = { THREE, mundo, est, rig, colocarMundo }; // para depurar desde la consola
 cargarInfo().then(() => {
   if (!info) { estadoEl.textContent = 'Falta el parámetro ?m=… con el id del modelo.'; return; }
   cargarModelo();
