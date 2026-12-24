@@ -108,3 +108,10 @@ Ese script (Python + Playwright + BeautifulSoup):
 - regenera `sitemap.xml` con esas direcciones.
 
 Las direcciones viejas (`proyecto.html?m=…`, `equipo.html?e=…`) redirigen solas a las nuevas. El visor, el mapa y la página de calidad llevan `noindex` para que Google indexe las páginas de cada caso. `404.html` es la página de error.
+
+## Portada 3D
+
+La portada (`index.html`, `assets/portada/`) muestra el relevamiento con datos reales, en versión liviana.
+
+- Fuente: `tools/portada-src/`. Compilar con `sh tools/portada-src/build.sh` y subir el `?v=` en `index.html`.
+- `tools/portada-src/hornear/` genera las alturas (`alt-*.png`) y las fotos (`foto-*.webp`) desde los GLB y las ortofotos.

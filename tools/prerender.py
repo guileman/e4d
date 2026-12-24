@@ -99,6 +99,8 @@ async def main():
         dst, src = soup.find(id=ident), vivo.find(id=ident)
         if dst is not None and src is not None:
             dst.clear()
+            for el in src.select('.barrido'):  # estados de la animación, no van al HTML fijo
+                el['class'] = [c for c in el['class'] if c not in ('barrido', 'visto')]
             for ch in list(src.contents):
                 dst.append(ch)
     for ident in ('servicios', 'desarrollos', 'equipos', 'contacto'):

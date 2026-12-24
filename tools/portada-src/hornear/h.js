@@ -1,0 +1,17 @@
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/examples/jsm/loaders/DRACOLoader.js';
+const r=new THREE.WebGLRenderer({preserveDrawingBuffer:true,alpha:true,antialias:false});
+r.outputColorSpace=THREE.LinearSRGBColorSpace; document.body.append(r.domElement);
+let S,M,box;
+window.cargar=async(u)=>{const d=new DRACOLoader();d.setDecoderPath('/assets/vendor/draco/');const l=new GLTFLoader();l.setDRACOLoader(d);
+ const g=await l.loadAsync(u);S=new THREE.Scene();M=g.scene;M.rotation.x=-Math.PI/2;S.add(M);
+ M.traverse(o=>{if(o.isMesh){const t=o.material.map;if(t){t.colorSpace=THREE.NoColorSpace;t.needsUpdate=true}o.material.side=THREE.DoubleSide;o.userData.m=o.material}});
+ M.updateMatrixWorld(true);box=new THREE.Box3().setFromObject(M);return [box.min.toArray(),box.max.toArray()]};
+const cam=(cx,cz,l)=>{const c=new THREE.OrthographicCamera(-l/2,l/2,l/2,-l/2,1,2000);c.position.set(cx,1000,cz);c.up.set(0,0,-1);c.lookAt(cx,0,cz);return c};
+window.color=(cx,cz,l,n)=>{r.setPixelRatio(1);r.setSize(n,n);r.setClearColor(0,0);M.traverse(o=>{if(o.isMesh)o.material=o.userData.m});r.render(S,cam(cx,cz,l));return r.domElement.toDataURL('image/png')};
+window.altura=(cx,cz,l,n)=>{const t=new THREE.WebGLRenderTarget(n,n,{type:THREE.FloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
+ const m=new THREE.ShaderMaterial({side:2,vertexShader:'varying float y;void main(){vec4 w=modelMatrix*vec4(position,1.);y=w.y;gl_Position=projectionMatrix*viewMatrix*w;}',fragmentShader:'varying float y;void main(){gl_FragColor=vec4(y,1.,0.,1.);}'});
+ M.traverse(o=>{if(o.isMesh)o.material=m});r.setClearColor(0,0);r.setRenderTarget(t);r.clear();r.render(S,cam(cx,cz,l));const b=new Float32Array(n*n*4);r.readRenderTargetPixels(t,0,0,n,n,b);r.setRenderTarget(null);
+ const o=new Float32Array(n*n*2);for(let i=0;i<n*n;i++){o[2*i]=b[4*i];o[2*i+1]=b[4*i+1]}const u=new Uint8Array(o.buffer);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+window.listo=1;

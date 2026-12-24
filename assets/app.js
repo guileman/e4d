@@ -74,41 +74,6 @@ async function initGallery() {
   renderContacto(data.sitio?.contacto);
   const modelos = data.modelos;
 
-  // Stats
-  document.getElementById('stat-count').textContent = modelos.length;
-  const fotos = modelos.reduce((n, m) => n + (Number(m.fotos) || 0), 0);
-  document.getElementById('stat-photos').textContent = fotos ? fotos.toLocaleString('es-AR') : '–';
-  document.getElementById('stat-last').textContent = modelos[0]?.fecha
-    ? fmtFecha(modelos[0].fecha).replace(/ de /g, ' ') : '–';
-
-  // Hero: el modelo más reciente
-  const ultimo = modelos[0];
-  const heroOpen = document.getElementById('hero-open');
-  if (ultimo) {
-    const hm = document.getElementById('hero-model');
-    if (equipoLiviano() && ultimo.portada) {
-      // En celulares: imagen fija (liviana) que abre el visor al tocarla
-      const a = document.createElement('a');
-      a.className = 'hero-img'; a.href = 'viewer.html?m=' + encodeURIComponent(ultimo.id);
-      a.innerHTML = `<img src="${esc(ultimo.portada)}" alt="${esc(ultimo.titulo)}"><span class="hero-play">Tocá para ver en 3D</span>`;
-      hm.replaceWith(a);
-    } else {
-      if (ultimo.orientacion) hm.orientation = ultimo.orientacion;
-      if (ultimo.camara) hm.cameraOrbit = ultimo.camara;
-      hm.src = archivoModelo(ultimo, 'baja');
-      if (ultimo.portada) hm.poster = ultimo.portada;
-    }
-    document.getElementById('hero-tag').textContent = ultimo.titulo;
-    heroOpen.href = 'viewer.html?m=' + encodeURIComponent(ultimo.id);
-    const heroRep = document.getElementById('hero-report');
-    if (heroRep && (ultimo.calidad || ultimo.reporte)) {
-      heroRep.href = ultimo.calidad ? 'calidad.html?m=' + encodeURIComponent(ultimo.id) : ultimo.reporte;
-      heroRep.hidden = false;
-    }
-  } else {
-    heroOpen.hidden = true;
-  }
-
   const render = (lista) => {
     if (!lista.length) {
       grid.innerHTML = '<div class="empty">No hay modelos que coincidan.</div>';

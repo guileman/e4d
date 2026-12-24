@@ -23,10 +23,10 @@
 <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter+Tight:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
 <link href="assets/styles.css?v=32" rel="stylesheet"/>
-<script>self.ModelViewerElement = { dracoDecoderLocation: new URL("assets/vendor/draco/", location.href).href };</script>
-<script src="assets/vendor/model-viewer.min.js" type="module"></script>
+<link href="assets/portada/portada.css?v=1" rel="stylesheet"/>
+<link as="image" href="assets/portada/alt-a.png" rel="preload"/>
 </head>
-<body>
+<body class="portada">
 <header class="site-header">
 <div class="wrap">
 <a aria-label="e4d · inicio" class="brand" href="./"><img alt="e4d" class="brand-logo" height="34" src="assets/brand/e4d-header.svg" width="80"/><img alt="e4d" class="brand-mini" height="34" src="assets/brand/e4d-marca.svg" width="34"/></a>
@@ -40,38 +40,44 @@
 </div>
 </header>
 <main>
-<section class="hero">
-<div class="hero-bg"></div>
-<div class="wrap hero-grid">
-<div>
-<div class="eyebrow" data-site="subtitulo">Relevamientos por fotogrametría</div>
-<h1>Explorá espacios reales <em>desde la comodidad de tu escritorio.</em></h1>
-<p class="lead" data-site="bienvenida">Edificios y espacios reconstruidos a partir de fotografías. Elegí un modelo y recorrelo en 3D: girá, acercate y miralo desde cualquier ángulo. Sobre la foto aérea podés medir distancias, superficies y ángulos con un clic.</p>
+<section class="vuelo" id="vuelo">
+<div class="vuelo-marco"><canvas aria-hidden="true" id="vuelo-lienzo"></canvas><img alt="Modelo 3D del frigorífico sobre la Ruta Nacional 11" class="vuelo-fijo" loading="lazy" src="models/frigorifico-rn11/portada.jpg"/></div>
+<div class="vuelo-pasos">
+<div class="paso inicio">
+<div class="wrap">
+<h1>Explorá espacios reales desde la comodidad de tu escritorio.</h1>
+<p class="lead">Relevamientos con drone en Rosario y la región. Edificios, predios y acopios reconstruidos en 3D a partir de fotos, listos para recorrer y medir.</p>
 <div class="hero-actions">
-<a class="btn" href="#galeria">Ver casos
-              <svg fill="none" height="16" stroke="currentColor" stroke-width="2.2" viewbox="0 0 24 24" width="16"><path d="M12 5v14M5 12l7 7 7-7"></path></svg>
-</a>
-<a class="btn ghost" href="#" id="hero-open">Abrir el último</a>
-<a class="btn ghost" hidden="" href="#" id="hero-report">Reporte de calidad</a>
-</div>
-<div class="stats">
-<div><b id="stat-count">2</b><span>Casos</span></div>
-<div><b id="stat-photos">537</b><span>Fotos procesadas</span></div>
-<div><b id="stat-last">10 sept 2026</b><span>Última carga</span></div>
+<a class="btn" href="#galeria">Ver casos</a>
+<a class="btn ghost" href="#contacto">Pedir un relevamiento</a>
 </div>
 </div>
-<div class="hero-viewer">
-<span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
-<model-viewer alt="Vista previa del último modelo" auto-rotate="" camera-controls="" disable-zoom="" exposure="1" id="hero-model" interaction-prompt="none" rotation-per-second="18deg" shadow-intensity="1"></model-viewer>
-<span class="tag" id="hero-tag"></span>
 </div>
+<div class="paso"><div class="wrap"><div class="paso-txt">
+<h2>El drone saca cientos de fotos</h2>
+<p>491 en este frigorífico, siempre superpuestas entre sí, más 8 puntos de control medidos con GNSS en el terreno.</p>
+</div></div></div>
+<div class="paso"><div class="wrap"><div class="paso-txt">
+<h2>Lo que se repite en varias fotos se vuelve un punto</h2>
+<p>El software reconoce el mismo detalle desde distintos ángulos y calcula en qué lugar del espacio está.</p>
+</div></div></div>
+<div class="paso"><div class="wrap"><div class="paso-txt">
+<h2>Los puntos forman un modelo a escala</h2>
+<p>7,35 hectáreas con su textura real y en coordenadas reales. Podés girarlo, acercarte y recorrerlo.</p>
+<a class="btn" href="viewer.html?m=frigorifico-rn11" id="hero-open">Recorrer el frigorífico en 3D</a>
+</div></div></div>
+<div class="paso"><div class="wrap"><div class="paso-txt">
+<p class="cifra"><span id="vol-num">936</span> m³</p>
+<h2>Y sobre el modelo se mide</h2>
+<p>Este acopio de escombros en Loma Verde ocupa 941 m². El volumen sale del modelo, por diferencia con el terreno de base.</p>
+<a class="btn" href="casos/escombros-loma-verde/">Ver cómo se midió</a>
+</div></div></div>
 </div>
 </section>
 <section class="section" id="galeria">
 <div class="wrap">
 <div class="section-head">
 <div>
-<div class="eyebrow">Galería</div>
 <h2>Casos reales</h2>
 </div>
 <input aria-label="Buscar modelos" class="search" id="search" placeholder="Buscar por nombre, lugar o etiqueta…" type="search"/>
@@ -136,7 +142,6 @@
 <div class="wrap">
 <div class="section-head">
 <div>
-<div class="eyebrow">Servicios</div>
 <h2>Para qué se usa</h2>
 </div>
 </div>
@@ -153,11 +158,28 @@
 <h3>Puntos de control GNSS</h3><p>Medición en campo con receptores GNSS de precisión centimétrica, para que los modelos también tengan precisión centimétrica y queden georreferenciados en coordenadas reales.</p></article></div>
 </div>
 </section>
+<section class="rover" id="rover">
+<div class="rover-marco">
+<div class="wrap rover-txt">
+<h2>Rover 1, el drone que estamos construyendo</h2>
+<p>Chasis de fibra de carbono, GPS RTK a bordo y cámara de 24 MP, armado por nosotros para fotogrametría.</p>
+<a class="btn" href="equipos/rover-1/tecnologia/">Ver cómo vuela, pieza por pieza</a>
+</div>
+<canvas aria-hidden="true" id="rover-lienzo"></canvas>
+<div aria-hidden="true" class="rover-rotulos" id="rover-rotulos"><svg></svg>
+<p data-lado="der" data-pieza="helices" style="--y:15%"><b>Hélices</b>15 × 5,5"</p>
+<p data-lado="izq" data-pieza="rtk" style="--y:21%"><b>GPS RTK</b>simpleRTK2B Lite</p>
+<p data-lado="der" data-pieza="motores" style="--y:37%"><b>Motores</b>Gartt 4108, 620 kV</p>
+<p data-lado="izq" data-pieza="cuav" style="--y:40%"><b>Controladora</b>CUAV V5 Nano</p>
+<p data-lado="der" data-pieza="bateria" style="--y:55%"><b>Batería</b>Li-ion 4S5P</p>
+<p data-lado="izq" data-pieza="camara" style="--y:61%"><b>Cámara</b>Sony A6000, 24 MP</p>
+</div>
+</div>
+</section>
 <section class="section dv-section" id="desarrollos">
 <div class="wrap">
 <div class="section-head">
 <div>
-<div class="eyebrow">Desarrollos propios</div>
 <h2>Herramientas que hacemos nosotros</h2>
 </div>
 </div>
@@ -186,7 +208,6 @@
 <div class="wrap">
 <div class="section-head">
 <div>
-<div class="eyebrow">Equipos</div>
 <h2>Con qué trabajamos</h2>
 </div>
 </div>
@@ -229,7 +250,6 @@
 </section>
 <section class="section" id="acerca" style="padding-top:0">
 <div class="wrap" style="max-width:760px">
-<div class="eyebrow">Acerca</div>
 <h2 style="font-size:28px;letter-spacing:-.02em;margin:6px 0 12px">Cómo se hacen estos modelos</h2>
 <p style="color:var(--muted)">Cada modelo se reconstruye a partir de decenas o cientos de fotografías tomadas alrededor del objeto. El software de fotogrametría detecta puntos en común entre las fotos, calcula su posición en el espacio y genera una malla con textura real. Podés girarlos con el mouse o con el dedo, acercarte con la rueda o pellizcando, y en celulares compatibles verlos en realidad aumentada.</p>
 </div>
@@ -238,7 +258,6 @@
 <div class="wrap">
 <div class="ct-box">
 <div>
-<div class="eyebrow">Contacto</div>
 <h2>¿Tenés un predio, una obra o un acopio para relevar?</h2>
 <p>Escribime por WhatsApp o por mail y vemos qué necesitás. <b id="ct-nombre">Guillermo Díaz</b></p>
 </div>
@@ -255,7 +274,8 @@
 <span class="mono" id="footer-contact" style="font-size:12px"></span>
 </div>
 </footer>
-<script src="assets/app.js?v=32"></script>
+<script src="assets/app.js?v=50"></script>
 <script>initGallery();</script>
+<script src="assets/portada/portada.js?v=1"></script>
 </body>
 </html>
