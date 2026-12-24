@@ -98,7 +98,7 @@ const foto = async (url) => {
 
 export async function iniciarVuelo({ seccion, lienzo, quieto, alPaso }) {
   const movil = matchMedia('(max-width: 820px)').matches || matchMedia('(pointer: coarse)').matches;
-  const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: !movil, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: !movil, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: !window.__prueba });
   renderer.setClearColor(0x0e0f11, 1);
   const suf = movil ? '-m' : '';
   const [altA, fotoA] = await Promise.all([alturas('assets/portada/alt-a.png'), foto(`assets/portada/foto-a${suf}.webp`)]);
@@ -201,9 +201,10 @@ export async function iniciarVuelo({ seccion, lienzo, quieto, alPaso }) {
 
   let W = 0, H = 0, calidad = 1, lentos = 0, muestras = 0;
   const medir = () => {
-    const w = lienzo.clientWidth, h = lienzo.clientHeight; if (w === W && Math.abs(h - H) < 90 && movil && H) return;
-    W = w; H = h; renderer.setPixelRatio(Math.min(devicePixelRatio, movil ? 1.6 : 1.75) * calidad); renderer.setSize(W, H, false);
-    camera.aspect = W / H; u.px.value = H * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360)); pedir();
+    const w = lienzo.clientWidth, h = lienzo.clientHeight; if (w === W && (h === H || (movil && Math.abs(h - H) < 90))) return; // sin cambios
+    if (!w || !h) return;
+    W = w; H = h; renderer.setPixelRatio(Math.min(devicePixelRatio, movil ? 1.6 : 1.5, Math.sqrt(2.6e6 / (W * H))) * calidad); renderer.setSize(W, H, false);
+    camera.aspect = W / H; u.px.value = H * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
   };
   const raton = { x: 0, y: 0, sx: 0, sy: 0 };
   if (!movil && !quieto) addEventListener('pointermove', (e) => { raton.x = e.clientX / innerWidth - 0.5; raton.y = e.clientY / innerHeight - 0.5; }, { passive: true });
@@ -255,17 +256,21 @@ export async function iniciarVuelo({ seccion, lienzo, quieto, alPaso }) {
     alPaso(S, u.vol.value);
     return Math.abs(meta - S) > 0.001;
   }
+  // Un solo pedido de cuadro por vez, y hasta 60 por segundo en monitores rápidos
   function bucle(t) {
-    cuadro = 0; const dt = prev ? Math.min((t - prev) / 1000, 0.06) : 0.016; prev = t; medir();
+    cuadro = 0;
+    if (prev && t - prev < 12) { pedir(); return; }
+    window.__cuadros = (window.__cuadros || 0) + 1;
+    const dt = prev ? Math.min((t - prev) / 1000, 0.06) : 0.016; prev = t; medir();
     // Equipos lentos: si la mitad de los cuadros tarda más de 30 ms, baja la resolución
     if (dt > 0.03) lentos++; if (++muestras === 60) { if (lentos > 30 && calidad > 0.5) { calidad *= 0.75; W = 0; H = 0; } lentos = muestras = 0; }
-    dibujar(dt); if (visible && !quieto && !document.hidden && !window.__pausa) cuadro = requestAnimationFrame(bucle); else prev = 0;
+    dibujar(dt); if (visible && !quieto && !document.hidden && !window.__pausa) pedir(); else prev = 0;
   }
   const pedir = () => { if (!cuadro) cuadro = requestAnimationFrame(bucle); };
   addEventListener('resize', pedir); document.addEventListener('visibilitychange', pedir);
   if (quieto) addEventListener('scroll', () => visible && pedir(), { passive: true });
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) pedir(); }).observe(seccion);
-  medir(); pedir();
+  medir(); if (renderer.compileAsync) await renderer.compileAsync(scene, camera).catch(() => {}); pedir();
   window.__vuelo = { ver: (seg = 0) => { medir(); S = paso(); for (let i = 0; i < seg * 20; i++) dibujarSeco(0.05); dibujar(0.016); }, listo: () => !!dron && hayB };
   function dibujarSeco(dt) { const o = renderer.render; renderer.render = () => {}; dibujar(dt); renderer.render = o; }
 }
